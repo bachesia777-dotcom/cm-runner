@@ -1,0 +1,36 @@
+name: Sweep
+on:
+  workflow_dispatch:
+jobs:
+  snowball:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps: &steps
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bachesia777-dotcom/content-machine
+          path: p
+          token: ${{ secrets.PRIVATE_REPO_KEY }}
+          sparse-checkout: data
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
+          GRAPH_VERSION: v26.0
+          TIME_LIMIT: "19800"
+          JOB: ${{ github.job }}
+        run: |
+          pip install -q requests
+          cd p
+          if [ "$JOB" = snowball ]; then python ../robot/sweep.py snowball data/snow_seeds.txt data/snow_known.txt; else python ../robot/sweep.py score data/us_brands_ranked.txt; fi
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -A data/research && git commit -qm "Sweep $JOB" && git pull -q --rebase && git push -q; echo done
+  score:
+    needs: snowball
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps: *steps
