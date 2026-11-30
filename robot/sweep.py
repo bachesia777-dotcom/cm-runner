@@ -107,14 +107,14 @@ def affiliates(seeds_f, known_f=None):
     state = {"mode": "affiliates", "creators": [], "errors": {}, "brands_done": []}
     pq, seen = collections.Counter(), set(known) | set(brands)
     def gen():
+        k = 0
         while True:
-            if brands and (len(state["brands_done"]) < 8 or not pq or len(state["creators"]) % 5 == 0):
-                b = brands.popleft(); state["brands_done"].append(b); yield b; continue
             cand = [(c, u) for u, c in pq.items() if u not in seen]
+            if brands and (len(state["brands_done"]) < 8 or not cand or k % 6 == 0):
+                b = brands.popleft(); state["brands_done"].append(b); k += 1; yield b; continue
             if not cand:
-                if not brands: return
-                continue
-            c, u = max(cand); seen.add(u); yield u
+                return
+            c, u = max(cand); seen.add(u); k += 1; yield u
     def on_row(r, ments):
         bio = r["bio"] or ""
         if r["username"] in state["brands_done"]:
@@ -126,13 +126,13 @@ def affiliates(seeds_f, known_f=None):
             for t in tags:
                 t = t.lower().rstrip(".")
                 if t not in seen: seen.add(t); brands.append(t)
-    run(gen(), on_row, f"affiliates-{datetime.now(timezone.utc):%Y%m%d}", state)
+    run(gen(), on_row, f"affiliates-{datetime.now(timezone.utc):%Y%m%d-%H%M}", state)
 
 
 def score(list_f):
     hs = [l.strip().lower() for l in open(list_f) if l.strip()]
     state = {"mode": "score", "rows": [], "errors": {}}
-    run(iter(hs), lambda r, m: state["rows"].append(r), f"score-{datetime.now(timezone.utc):%Y%m%d}", state)
+    run(iter(hs), lambda r, m: state["rows"].append(r), f"score-{datetime.now(timezone.utc):%Y%m%d-%H%M}", state)
 
 
 if __name__ == "__main__":
