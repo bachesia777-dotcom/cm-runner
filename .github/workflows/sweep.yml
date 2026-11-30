@@ -22,6 +22,7 @@ jobs:
           GRAPH_VERSION: v26.0
           TIME_LIMIT: "19800"
           JOB: ${{ github.job }}
+          ACCT: ${{ github.job == 'snowball' && 'jaffarym' || 'jaffarystudios' }}
         run: |
           pip install -q requests
           cd p
@@ -29,8 +30,6 @@ jobs:
           git config user.name bot; git config user.email bot@users.noreply.github.com
           git add -A data/research && git commit -qm "Sweep $JOB" && git pull -q --rebase && git push -q; echo done
   score:
-    needs: snowball
-    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps: *steps

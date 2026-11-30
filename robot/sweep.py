@@ -38,7 +38,8 @@ def row(bd):
 
 
 def run(handles_iter, on_row, out_name, state):
-    cfgs = [ig._cfg(None)] + ([ig._cfg("jaffarystudios")] if os.environ.get("IG_USER_ID_2") else [])
+    acct = os.environ.get("ACCT")
+    cfgs = [ig._cfg(acct or None)] if acct else [ig._cfg(None)] + ([ig._cfg("jaffarystudios")] if os.environ.get("IG_USER_ID_2") else [])
     n = 0
     for h in handles_iter:
         if time.time() - T0 > LIMIT:
