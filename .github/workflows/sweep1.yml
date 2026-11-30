@@ -1,0 +1,35 @@
+name: Sweep1
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { required: true, description: "snowball|score|affiliates" }
+      args: { required: true, description: "file args, space separated" }
+      acct: { required: false, default: "jaffarym" }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bachesia777-dotcom/content-machine
+          path: p
+          token: ${{ secrets.PRIVATE_REPO_KEY }}
+          sparse-checkout: data
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
+          GRAPH_VERSION: v26.0
+          TIME_LIMIT: "19800"
+          ACCT: ${{ inputs.acct }}
+          M: ${{ inputs.mode }}
+          A: ${{ inputs.args }}
+        run: |
+          pip install -q requests
+          cd p && python ../robot/sweep.py $M $A
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -A data/research && git commit -qm "Sweep1 $M" && git pull -q --rebase && git push -q; echo done

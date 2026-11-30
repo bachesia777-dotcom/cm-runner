@@ -97,6 +97,38 @@ def snowball(seeds_f, known_f):
     run(gen(), on_row, f"snowball-{datetime.now(timezone.utc):%Y%m%d}", state)
 
 
+AFF = re.compile(r"(\bcode\b|\bcodes?:|ambassador|affiliate|use my|discount|% off|partner(ed)? with|collab|pr friendly|for business|contact@|@gmail|booking)", re.I)
+
+
+def affiliates(seeds_f, known_f=None):
+    """Find creators who promote fashion brands (brand @ + 'code' in bio). Brands they tag become new seeds."""
+    known = {l.strip().lower() for l in open(known_f)} if known_f and os.path.exists(known_f) else set()
+    brands = collections.deque(l.strip().lower() for l in open(seeds_f) if l.strip())
+    state = {"mode": "affiliates", "creators": [], "errors": {}, "brands_done": []}
+    pq, seen = collections.Counter(), set(known) | set(brands)
+    def gen():
+        while True:
+            if brands and (len(state["brands_done"]) < 8 or not pq or len(state["creators"]) % 5 == 0):
+                b = brands.popleft(); state["brands_done"].append(b); yield b; continue
+            cand = [(c, u) for u, c in pq.items() if u not in seen]
+            if not cand:
+                if not brands: return
+                continue
+            c, u = max(cand); seen.add(u); yield u
+    def on_row(r, ments):
+        bio = r["bio"] or ""
+        if r["username"] in state["brands_done"]:
+            for u, c in ments.items(): pq[u] += c
+            return
+        tags = re.findall(r"@([A-Za-z0-9_.]{2,30})", bio)
+        if AFF.search(bio) and tags and 3000 <= (r["followers"] or 0) <= 500000:
+            r["promotes"] = tags; state["creators"].append(r)
+            for t in tags:
+                t = t.lower().rstrip(".")
+                if t not in seen: seen.add(t); brands.append(t)
+    run(gen(), on_row, f"affiliates-{datetime.now(timezone.utc):%Y%m%d}", state)
+
+
 def score(list_f):
     hs = [l.strip().lower() for l in open(list_f) if l.strip()]
     state = {"mode": "score", "rows": [], "errors": {}}
@@ -104,4 +136,4 @@ def score(list_f):
 
 
 if __name__ == "__main__":
-    {"snowball": snowball, "score": score}[sys.argv[1]](*sys.argv[2:])
+    {"snowball": snowball, "score": score, "affiliates": affiliates}[sys.argv[1]](*sys.argv[2:])
