@@ -1,0 +1,35 @@
+name: Stockists
+on:
+  workflow_dispatch:
+    inputs:
+      score: { required: false, default: "yes" }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bachesia777-dotcom/content-machine
+          path: p
+          token: ${{ secrets.PRIVATE_REPO_KEY }}
+          sparse-checkout: data
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q requests playwright && python -m playwright install --with-deps chromium >/dev/null
+      - run: |
+          cd p && python ../robot/stockists.py
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -A data/stockists && git commit -qm "Stockists" && git pull -q --rebase && git push -q; echo done
+      - if: inputs.score == 'yes'
+        env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
+          GRAPH_VERSION: v26.0
+          TIME_LIMIT: "14400"
+          ACCT: jaffarystudios
+        run: |
+          cd p && python ../robot/sweep.py score data/stockists/handles.txt
+          git add -A data/research && git commit -qm "Score stockists" && git pull -q --rebase && git push -q; echo done
