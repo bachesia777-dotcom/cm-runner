@@ -1,0 +1,40 @@
+name: TTS
+on:
+  workflow_dispatch:
+    inputs:
+      text: { required: true }
+      voice: { required: false, default: "en-US-ChristopherNeural" }
+      rate: { required: false, default: "-8%" }
+      pitch: { required: false, default: "-6Hz" }
+      out: { required: true }
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bachesia777-dotcom/content-machine
+          path: p
+          token: ${{ secrets.PRIVATE_REPO_KEY }}
+          sparse-checkout: work
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - env: { TXT: "${{ inputs.text }}", V: "${{ inputs.voice }}", R: "${{ inputs.rate }}", P: "${{ inputs.pitch }}", OUT: "${{ inputs.out }}" }
+        run: |
+          pip install -q edge-tts
+          mkdir -p "p/$(dirname "$OUT")"
+          python - <<'PY'
+          import asyncio, json, os, edge_tts
+          async def main():
+              c = edge_tts.Communicate(os.environ["TXT"], os.environ["V"], rate=os.environ["R"], pitch=os.environ["P"], boundary="WordBoundary")
+              out = "p/" + os.environ["OUT"]; words = []
+              with open(out + ".mp3", "wb") as f:
+                  async for ch in c.stream():
+                      if ch["type"] == "audio": f.write(ch["data"])
+                      elif ch["type"] == "WordBoundary":
+                          words.append({"w": ch["text"], "s": ch["offset"]/1e7, "e": (ch["offset"]+ch["duration"])/1e7})
+              json.dump(words, open(out + ".json", "w"))
+          asyncio.run(main())
+          PY
+          cd p && git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A work && git commit -qm "TTS" && git pull -q --rebase && git push -q
