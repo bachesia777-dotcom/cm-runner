@@ -1,0 +1,35 @@
+name: YT transcript
+on:
+  workflow_dispatch:
+    inputs:
+      ids: { required: true }
+jobs:
+  yt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bachesia777-dotcom/content-machine
+          path: p
+          token: ${{ secrets.PRIVATE_REPO_KEY }}
+          sparse-checkout: work
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - env: { IDS: "${{ inputs.ids }}" }
+        run: |
+          pip install -q youtube-transcript-api yt-dlp
+          mkdir -p p/work/yt
+          for id in ${IDS//,/ }; do
+            python - "$id" <<'PY' || true
+          import sys
+          from youtube_transcript_api import YouTubeTranscriptApi
+          i=sys.argv[1]
+          t=YouTubeTranscriptApi().fetch(i)
+          open(f"p/work/yt/{i}.txt","w").write(" ".join(s.text for s in t))
+          print("ok api",i)
+          PY
+            [ -s "p/work/yt/$id.txt" ] || (cd p/work/yt && yt-dlp -q --skip-download --write-auto-subs --sub-langs en --sub-format vtt -o "$id" "https://www.youtube.com/watch?v=$id" && echo "ok ytdlp $id") || echo "fail $id"
+          done
+          ls -la p/work/yt
+          cd p && git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A work && git commit -qm "YT transcripts" && git pull -q --rebase && git push -q || true
