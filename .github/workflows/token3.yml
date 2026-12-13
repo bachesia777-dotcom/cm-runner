@@ -13,7 +13,7 @@ jobs:
           def j(url):
               try: return json.load(u.urlopen(url))
               except u.HTTPError as e: print("API:",e.read()[:300].decode()); raise SystemExit
-          d=j(f"{G}/debug_token?input_token={T}&access_token={T}")["data"]
+          print("me:",j(f"{G}/me?fields=id,name&access_token={T}").get("name"));d=j(f"{G}/debug_token?input_token={T}&access_token={T}")["data"]
           print("secret:",d.get("type"),"expires",d.get("expires_at"),"valid",d.get("is_valid"))
           for p in j(f"{G}/me/accounts?fields=name,access_token,instagram_business_account&access_token={T}").get("data",[]):
               if (p.get("instagram_business_account") or {}).get("id")=="17841405842173566":
