@@ -9,8 +9,11 @@ jobs:
           python3 - <<'P'
           import os,json,urllib.request as u
           G="https://graph.facebook.com/v26.0";T="".join(os.environ["T"].split())
-          j=lambda url: json.load(u.urlopen(url))
+          def j(url):
+              try: return json.load(u.urlopen(url))
+              except u.HTTPError as e: print("API:",e.read()[:300].decode()); raise SystemExit
           d=j(f"{G}/debug_token?input_token={T}&access_token={T}")["data"]
+          print("len",len(T),"starts",T[:3])
           print("secret:",d.get("type"),"expires",d.get("expires_at"),"valid",d.get("is_valid"))
           for p in j(f"{G}/me/accounts?fields=name,access_token,instagram_business_account&access_token={T}").get("data",[]):
               if (p.get("instagram_business_account") or {}).get("id")=="17841405842173566":
