@@ -11,6 +11,5 @@ jobs:
           G=https://graph.facebook.com/v26.0
           echo "app secret set: $([ -n "$S" ] && echo yes || echo no)"
           curl -s "$G/debug_token?input_token=$T&access_token=$T" | python3 -c "import sys,json;d=json.load(sys.stdin).get('data',{});print('type',d.get('type'),'expires',d.get('expires_at'),'valid',d.get('is_valid'),'scopes',d.get('scopes'))"
-          curl -s "$G/me?fields=id,name,instagram_business_account{id,username}&access_token=$T"; echo
-          curl -s -X POST "$G/me/subscribed_apps?subscribed_fields=messages,messaging_postbacks,feed&access_token=$T"; echo
+          curl -sg "$G/me?fields=id,name,instagram_business_account{id,username}&access_token=$T"; echo
           curl -s "$G/me/subscribed_apps?access_token=$T"; echo
