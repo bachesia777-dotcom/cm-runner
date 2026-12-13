@@ -9,7 +9,7 @@ jobs:
           python3 - <<'P'
           import os,json,urllib.request as u
           G="https://graph.facebook.com/v26.0";T="".join(os.environ["T"].split())
-          print("len",len(T),"prefix",T[:3])
+          import re;print("len",len(T),"prefix",T[:3],"bad chars",sorted(set(re.sub(r"[A-Za-z0-9]","",T))))
           def j(url):
               try: return json.load(u.urlopen(url))
               except u.HTTPError as e: print("API:",e.read()[:300].decode()); raise SystemExit
