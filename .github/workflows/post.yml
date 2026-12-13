@@ -17,6 +17,7 @@ jobs:
         env:
           META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
           META_PAGE_TOKEN_2: ${{ secrets.META_PAGE_TOKEN_2 }}
+          META_PAGE_TOKEN_3: ${{ secrets.META_PAGE_TOKEN_3 }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
           GRAPH_VERSION: v26.0

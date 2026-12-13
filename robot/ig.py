@@ -18,14 +18,17 @@ class IGError(RuntimeError):
     pass
 
 
-ACCOUNTS = {"jaffarym": "IG_USER_ID", "jaffarystudios": "IG_USER_ID_2"}
-TOKENS = {"jaffarym": "META_PAGE_TOKEN", "jaffarystudios": "META_PAGE_TOKEN_2"}
+ACCOUNTS = {"jaffarym": "IG_USER_ID", "jaffarystudios": "IG_USER_ID_2", "noprompt": "IG_USER_ID_3"}
+DEFAULT_IDS = {"noprompt": "17841405842173566"}  # @noprompt.studio (public ID, not a secret)
+TOKENS = {"jaffarym": "META_PAGE_TOKEN", "jaffarystudios": "META_PAGE_TOKEN_2", "noprompt": "META_PAGE_TOKEN_3"}
 
 
 def _cfg(account=None):
     acct = account or "jaffarym"
-    token = (os.environ.get(TOKENS.get(acct, "META_PAGE_TOKEN"), "") or os.environ.get("META_PAGE_TOKEN", "")).strip()
-    ig_id = os.environ.get(ACCOUNTS.get(account or "jaffarym", "IG_USER_ID"), "").strip()
+    token = os.environ.get(TOKENS.get(acct, "META_PAGE_TOKEN"), "").strip()
+    if not token and acct != "noprompt":  # never post No Prompt with another account's token
+        token = os.environ.get("META_PAGE_TOKEN", "").strip()
+    ig_id = (os.environ.get(ACCOUNTS.get(acct, "IG_USER_ID"), "") or DEFAULT_IDS.get(acct, "")).strip()
     ver = os.environ.get("GRAPH_VERSION", "").strip() or "v26.0"
     if not token or not ig_id:
         raise IGError(f"Missing META_PAGE_TOKEN or {ACCOUNTS.get(account or 'jaffarym', 'IG_USER_ID')} secret")
