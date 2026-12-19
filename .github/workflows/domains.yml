@@ -1,0 +1,11 @@
+name: Domains
+on:
+  workflow_dispatch:
+    inputs:
+      list: { required: true }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q requests && python robot/domain_check.py "${{ inputs.list }}"
