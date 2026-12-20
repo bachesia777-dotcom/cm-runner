@@ -1,0 +1,16 @@
+name: Stores
+on:
+  workflow_dispatch:
+    inputs:
+      ds: { required: true }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q requests && mkdir -p fetched && python robot/stores.py "${{ inputs.ds }}"
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add fetched && git commit -qm stores && git pull -q --rebase && git push -q
