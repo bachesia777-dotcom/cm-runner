@@ -22,5 +22,5 @@ for c in CITIES:
         ig=t.get('contact:instagram') or t.get('instagram') or ''
         out.append({'city':c,'name':name,'category':t.get('shop',''),'website':web,'phone':t.get('phone') or t.get('contact:phone') or '','emails':t.get('email') or t.get('contact:email') or '','instagram':ig,'address':' '.join(filter(None,[t.get('addr:street',''),t.get('addr:housenumber','')])),'rating':'','reviews':''})
     print(c,n); time.sleep(5)
-w=csv.DictWriter(open('fetched/osm_stores.csv','w',newline=''),fieldnames=['city','name','category','website','phone','emails','instagram','address','rating','reviews']);w.writeheader();w.writerows(out)
+w=csv.DictWriter(open(f"fetched/osm_stores{__import__('os').environ.get('TAG','')}.csv",'w',newline=''),fieldnames=['city','name','category','website','phone','emails','instagram','address','rating','reviews']);w.writeheader();w.writerows(out)
 print('total',len(out))

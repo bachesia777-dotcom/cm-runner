@@ -10,7 +10,8 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - env: { TAG: "-${{ github.run_id }}" }
+        run: |
           pip install -q requests && mkdir -p fetched
           python robot/osm_stores.py "${{ inputs.cities }}"
           python robot/stores.py OSM

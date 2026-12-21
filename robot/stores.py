@@ -21,7 +21,7 @@ for city,d in DS.items():
           'phone':x.get('phone') or '','emails':';'.join(x.get('emails') or []),'instagram':';'.join(x.get('instagrams') or []),
           'address':x.get('address') or '','rating':x.get('totalScore') or '','reviews':x.get('reviewsCount') or ''})
 import os
-if os.path.exists('fetched/osm_stores.csv') and sys.argv[1]=='OSM': rows=list(csv.DictReader(open('fetched/osm_stores.csv')))
+if os.path.exists(f"fetched/osm_stores{os.environ.get('TAG','')}.csv") and sys.argv[1]=='OSM': rows=list(csv.DictReader(open(f"fetched/osm_stores{os.environ.get('TAG','')}.csv")))
 seen=set();R=[]
 for r in rows:
     k=(r['name'].lower(),r['city'])
@@ -46,7 +46,7 @@ def check(r):
 with ThreadPoolExecutor(40) as ex: R=list(ex.map(check,R))
 R.sort(key=lambda r:-(len(r['a'].split(';'))*0+ (len([x for x in r['b'].split(';') if x])*2+len([x for x in r['a'].split(';') if x]))))
 f=['city','name','category','website','emails','site_emails','instagram','phone','a','b','checked','address','rating','reviews']
-OUT='fetched/osm_checked.csv' if sys.argv[1]=='OSM' else 'fetched/stores_checked.csv'
+OUT=f"fetched/osm_checked{os.environ.get('TAG','')}.csv" if sys.argv[1]=='OSM' else 'fetched/stores_checked.csv'
 w=csv.DictWriter(open(OUT,'w',newline=''),fieldnames=f,extrasaction='ignore');w.writeheader();w.writerows(R)
 print('with A or B brands',sum(1 for r in R if r['a'] or r['b']))
 if sys.argv[1]=='OSM': sys.exit(0)
