@@ -4,7 +4,7 @@ import requests,re,csv,json,time,sys
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse,urljoin,unquote,parse_qs
 H={'User-Agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36','Accept-Language':'en'}
-DS=dict(x.split(':') for x in sys.argv[1].split(','))
+DS=dict(x.split(':') for x in sys.argv[1].split(',')) if sys.argv[1]!='OSM' else {}
 A="Gallery Dept|Rhude|Amiri|Fear of God|Chrome Hearts|Palm Angels|Acne Studios|Warren Lotas|Purple Brand|Who Decides War|Denim Tears|Balenciaga|Vetements|Enfants Riches|ALYX|A-COLD-WALL|Off-White|R13|Kapital|Mastermind Japan|Undercover|Junya Watanabe|Number \\(N\\)ine|Hysteric Glamour|Rick Owens|Y-3|DSQUARED2|Balmain|Philipp Plein|GCDS|Just Cavalli|MISBHV|Faith Connexion|C2H4|KidSuper|Mowalola|Feng Chen Wang|Sankuanz|Ottolinger|Namacheko|032c|Doublet|Readymade"
 B="Represent|Cole Buxton|Cold Culture|Derschutze|DRMERS|Nude Project|EME Studios|Mertra|Peso Clo|Live Fast Die Young|Guapi|Hellstar|Syna World|Corteiz|Unknown London|Trapstar|Hoodrich|HNR LDN|Sixth June|TwoJeys|Scuffers|Pegador|Project X Paris|Entire Studios|Pangaia|Colorful Standard|Daily Paper|Arte Antwerp|Filling Pieces|Les Benjamins|Adanola|Honor The Gift|Pleasures|Stussy|Stüssy|Awake NY|Hélas|Valabasas|Embellish|Smoke Rise|Rock Revival|Cult of Individuality|Ksubi|Basketcase|No Faith Studios|Born x Raised|Hardies|SikSilk|MNML|Haculla|Civil Regime|Madhappy|Vuja D|Jaded London|Paly Hollywood|I Love Ugly|A Better Mistake|Sinners Attire|Prevu|Zanerobe|EPTM|Brooklyn Projects|Karl Kani|Billionaire Studios|Siberia Hills|Born Fly|Aelfric Eden|Cactus Plant Flea Market|The Hundreds|Patta|Thisisneverthat|Thug Club|Aime Leon Dore|Axel Arigato|Our Legacy|Casablanca|Carhartt WIP|Wood Wood|Norse Projects|Les Deux|Ami Paris|Kith|Maharishi|Neighborhood|Noah NY|Satisfy|Soulland|Anti Social Social Club|C.P. Company|Cav Empt|Whoisjacov|Sporty & Rich|Lownn|John Elliott|Represent Clo"
 RA=re.compile(r'\b('+A+r')\b',re.I); RB=re.compile(r'\b('+B+r')\b',re.I)
@@ -20,6 +20,8 @@ for city,d in DS.items():
         rows.append({'city':city,'name':x.get('title',''),'category':x.get('categoryName',''),'website':x.get('website') or '',
           'phone':x.get('phone') or '','emails':';'.join(x.get('emails') or []),'instagram':';'.join(x.get('instagrams') or []),
           'address':x.get('address') or '','rating':x.get('totalScore') or '','reviews':x.get('reviewsCount') or ''})
+import os
+if os.path.exists('fetched/osm_stores.csv') and sys.argv[1]=='OSM': rows=list(csv.DictReader(open('fetched/osm_stores.csv')))
 seen=set();R=[]
 for r in rows:
     k=(r['name'].lower(),r['city'])
@@ -44,8 +46,10 @@ def check(r):
 with ThreadPoolExecutor(40) as ex: R=list(ex.map(check,R))
 R.sort(key=lambda r:-(len(r['a'].split(';'))*0+ (len([x for x in r['b'].split(';') if x])*2+len([x for x in r['a'].split(';') if x]))))
 f=['city','name','category','website','emails','site_emails','instagram','phone','a','b','checked','address','rating','reviews']
-w=csv.DictWriter(open('fetched/stores_checked.csv','w',newline=''),fieldnames=f,extrasaction='ignore');w.writeheader();w.writerows(R)
+OUT='fetched/osm_checked.csv' if sys.argv[1]=='OSM' else 'fetched/stores_checked.csv'
+w=csv.DictWriter(open(OUT,'w',newline=''),fieldnames=f,extrasaction='ignore');w.writeheader();w.writerows(R)
 print('with A or B brands',sum(1 for r in R if r['a'] or r['b']))
+if sys.argv[1]=='OSM': sys.exit(0)
 # 3) search retailers per brand (DuckDuckGo html)
 brands=[b.replace('\\','') for b in B.split('|')][:80]+[a.replace('\\','') for a in A.split('|')][:30]
 SKIP=('instagram','facebook','tiktok','youtube','pinterest','reddit','wikipedia','twitter','x.com','linkedin','amazon','ebay','depop','grailed','vinted','stockx','goat.com','lyst','google','duckduckgo','apple.com')
