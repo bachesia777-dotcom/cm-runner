@@ -1,7 +1,7 @@
-import sys, json
+import sys, json, os
 from faster_whisper import WhisperModel
 src, out = sys.argv[1], sys.argv[2]
-m = WhisperModel("medium.en", device="cpu", compute_type="int8")
+m = WhisperModel(os.environ.get("MODEL") or "medium.en", device="cpu", compute_type="int8")
 segs, _ = m.transcribe(src, word_timestamps=True, language="en", vad_filter=False, condition_on_previous_text=False)
 W, S = [], []
 for s in segs:

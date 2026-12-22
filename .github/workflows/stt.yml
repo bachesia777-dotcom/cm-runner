@@ -4,6 +4,7 @@ on:
     inputs:
       src: { required: true }
       out: { required: true }
+      model: { required: false, default: "small.en" }
 jobs:
   stt:
     runs-on: ubuntu-latest
@@ -17,7 +18,7 @@ jobs:
           sparse-checkout: work
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - env: { SRC: "${{ inputs.src }}", OUT: "${{ inputs.out }}" }
+      - env: { SRC: "${{ inputs.src }}", OUT: "${{ inputs.out }}", MODEL: "${{ inputs.model }}" }
         run: |
           pip install -q faster-whisper
           cd p && python ../robot/stt.py "$SRC" "$OUT" > /dev/null 2>&1
