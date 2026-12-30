@@ -21,7 +21,7 @@ def call(**p):
     try: r = requests.post(U, data={"key": os.environ["PARSER_KEY"].strip(), **p}, timeout=300)
     except requests.RequestException as e: raise Stop("no connection: " + type(e).__name__) from None
     if r.status_code == 429: raise Stop("429")
-    if r.status_code != 200: raise Stop(f"http {r.status_code}")
+    if r.status_code != 200 and not r.text.lstrip().startswith("{"): raise Stop(f"http {r.status_code}")
     return r
 def js(**p):
     try: return call(**p).json()
@@ -137,7 +137,15 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "test":
             res = []
-            for h in sys.argv[2].split(",")[:5]: res.append({"asked": h, "answer": js(mode="info", user=h)}); time.sleep(1)
+            k = os.environ["PARSER_KEY"].strip()
+            for h in sys.argv[2].split(",")[:5]:
+                for way in ("post", "get"):
+                    q = dict(key=k, mode="info", user=h)
+                    r = requests.post(U, data=q, timeout=120) if way == "post" else requests.get(U, params=q, timeout=120)
+                    try: a = r.json()
+                    except ValueError: a = {"text": r.text[:500].replace(k, "***")}
+                    res.append({"asked": h, "way": way, "code": r.status_code, "answer": a}); time.sleep(1)
+                    if isinstance(a, dict) and a.get("status") == "ok": break
             json.dump(res, open(f"{P}/info-test.json", "w"), indent=1, ensure_ascii=False); print(sum(r["answer"].get("status") == "ok" for r in res), "of", len(res), "ok")
         else:
             d = js(mode="status", status=7)
@@ -146,3 +154,4 @@ if __name__ == "__main__":
             tasks, plan = d.get("tasks", []), read_plan()
             print("collected", collect(tasks, plan)); print("start:", start(tasks, plan)); bios(float(sys.argv[2]))
     except Stop as e: print("stopped:", e); sys.exit(1)
+    except requests.RequestException as e: print("no connection:", type(e).__name__); sys.exit(1)
