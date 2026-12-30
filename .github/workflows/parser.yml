@@ -21,6 +21,7 @@ jobs:
           A: ${{ inputs.arg }}
         run: |
           pip install -q requests
-          cd p && python ../robot/parser_api.py $C $A > /dev/null
+          cd p
+          if [ "$C" = test ] || [ "$C" = run ]; then python ../robot/parser_auto.py "$C" "$A"; else python ../robot/parser_api.py "$C" "$A" > /dev/null; fi
           git config user.name bot; git config user.email bot@users.noreply.github.com
           git add -A data/parser && git commit -qm "Parser $C" && git pull -q --rebase && git push -q; echo done

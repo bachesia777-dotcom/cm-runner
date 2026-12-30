@@ -1,0 +1,148 @@
+"""Parser autopilot. Runs inside the PRIVATE data repo (cwd); prints only counts, because these logs are public.
+Usage: parser_auto.py test <handles>   read a few bios, save the raw answers in data/parser/info-test.json
+       parser_auto.py run <minutes>    collect finished tasks, start the next approved one, read bios
+plan.csv: name,kind(creators|brands|stores),collect(likes|comments|authors),links,approved(yes),tid,state
+Never deletes or finishes a task, never uses paid filtering, starts only rows with approved=yes."""
+import csv, glob, io, json, os, re, sys, time
+import requests
+U, P, A = "https://parser.im/api.php", "data/parser", "data/affiliates"
+PLAN, SEEN, OUT = f"{P}/plan.csv", f"{P}/processed.json", f"{A}/bio-parser.csv"
+COLS = ["name", "kind", "collect", "links", "approved", "tid", "state"]
+KINDS = ("creators", "brands", "stores")
+HIT = re.compile(r"dfyne|@alo|ambassador|affiliate|\bcode\b|discount|athlete|\bugc\b|partner|creator|collab|model|stylist|outfit|streetwear|fashion", re.I)
+STORE = re.compile(r"multi.?brand|boutique|concept store|retailer|stockist|sneaker (store|shop)|visit us|opening hours", re.I)
+BRAND = re.compile(r"clothing brand|streetwear brand|fashion brand|apparel brand|official (account|page|brand)|worldwide shipping|new drop|shop now", re.I)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
+OKNAME = re.compile(r"[a-z0-9._]{1,30}")
+class Stop(Exception): pass
+
+def call(**p):
+    """POST keeps the key out of every address and error text."""
+    try: r = requests.post(U, data={"key": os.environ["PARSER_KEY"].strip(), **p}, timeout=300)
+    except requests.RequestException as e: raise Stop("no connection: " + type(e).__name__) from None
+    if r.status_code == 429: raise Stop("429")
+    if r.status_code != 200: raise Stop(f"http {r.status_code}")
+    return r
+def js(**p):
+    try: return call(**p).json()
+    except ValueError: raise Stop("answer was not json") from None
+
+def read_plan():
+    if not os.path.exists(PLAN): return []
+    return [{c: (r.get(c) or "").strip() for c in COLS} for r in csv.DictReader(open(PLAN, encoding="utf-8-sig"))]
+def write_plan(rows):
+    with open(PLAN + ".tmp", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, COLS); w.writeheader(); w.writerows(rows)
+    os.replace(PLAN + ".tmp", PLAN)
+
+def logins(text):
+    rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter=";"))
+    if not rows or "login" not in rows[0]: return None
+    i = rows[0].index("login"); s = rows[0].index("source") if "source" in rows[0] else None
+    return [(r[i].strip().lower(), r[s].strip() if s is not None else "") for r in rows[1:] if len(r) > i and OKNAME.fullmatch(r[i].strip().lower())]
+def known():
+    k = set()
+    for f in glob.glob(f"{P}/*-clean.csv") + glob.glob(f"{P}/*-new-followers.csv") + glob.glob(f"{P}/*followers*.txt"):
+        with open(f, encoding="utf-8-sig") as fh:
+            for line in fh: k.add(re.split(r"[,;]", line, maxsplit=1)[0].strip().lower())
+    return k
+
+def collect(tasks, plan):
+    if os.path.exists(SEEN): done = json.load(open(SEEN))
+    else:  # first run: everything finished before today was already handled by hand
+        done = [str(t["tid"]) for t in tasks if t["tid_status"] == "completed"]; json.dump(done, open(SEEN, "w"))
+    old = None; n = 0
+    for t in tasks:
+        tid = str(t["tid"])
+        if t["tid_status"] != "completed" or tid in done: continue
+        row = next((r for r in plan if tid in r["tid"].split(",")), None)
+        kind = row["kind"] if row else ("creators" if "affiliat" in t["name"].lower() else "brands")
+        got = logins(call(mode="result", tid=tid, format="csv").text)
+        if got is None and int(t.get("count") or 0) > 0: print("result unreadable, tried again next run"); continue
+        old = known() if old is None else old; new = []
+        for h, s in got or []:
+            if h not in old: old.add(h); new.append((h, s))
+        with open(f"{P}/auto-{tid}-clean.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(["username", "source"]); w.writerows(new)
+        with open(f"{P}/queue-{kind}.txt", "a", encoding="utf-8") as f: f.writelines(h + "\n" for h, _ in new)
+        with open(f"{P}/LOG.md", "a", encoding="utf-8") as f: f.write(f"\n- {time.strftime('%Y-%m-%d')} AUTO {t['name']} {tid} ({kind}): {len(got or [])} raw -> {len(new)} new (auto-{tid}-clean.csv).{' EMPTY, check it.' if not got else ''}\n")
+        done.append(tid); json.dump(done, open(SEEN, "w")); n += 1
+        if row and all(x in done for x in row["tid"].split(",")): row["state"] = "done" if got else "empty"
+    if n: write_plan(plan) if plan else None
+    return n
+
+def start(tasks, plan):
+    """One batch at a time: nothing starts while any task is running, queued or paused."""
+    if any(t["tid_status"] in ("in progress", "queue", "suspended") for t in tasks): return "busy"
+    row = next((r for r in plan if r["approved"].lower() == "yes" and not r["tid"] and not r["state"]), None)
+    if not row: return "nothing approved"
+    src = [x.strip().lstrip("@") for x in re.split(r"[\s,]+", row["links"]) if x.strip()]
+    kind = {"likes": ("p2", 2), "comments": ("p2", 3), "authors": ("p6", 5)}.get(row["collect"])
+    if not kind or row["kind"] not in KINDS or not 1 <= len(src) <= 10: row["state"] = "wrong row"; write_plan(plan); return "wrong row"
+    p = dict(mode="create", type=kind[0], act=kind[1], name=f"AUTO {row['name']}", links=",".join(src), collect_source=1, spec="2")
+    p.update(dict(ava=1) if kind[0] == "p2" else dict(postlike1=200, postcom1=5))
+    row["state"] = "starting"; write_plan(plan)  # a crash here can never start the same row twice
+    d = js(**p)
+    if d.get("status") == "ok" and d.get("tid"): row["tid"], row["state"] = str(d["tid"]).replace(" ", ""), "running"
+    else: row["state"] = "refused: " + str(d.get("text"))[:120]
+    write_plan(plan); return row["state"].split(":")[0]
+
+def pick(u, *names):
+    for n in names:
+        v = u.get(n)
+        if isinstance(v, dict): v = v.get("count")
+        if v not in (None, ""): return v
+    return ""
+def bios(minutes):
+    rows_done = set()
+    for f in (f"{A}/bio-api.csv", OUT):
+        if os.path.exists(f): rows_done |= {r[0].lower() for r in csv.reader(open(f, encoding="utf-8-sig")) if r}
+    todo = []
+    for kind in KINDS:
+        fs = [f"{P}/queue-{kind}.txt"] + ([f"{A}/bio-queue.txt"] if kind == "creators" else [])
+        for f in fs:
+            if os.path.exists(f):
+                for h in open(f, encoding="utf-8"):
+                    h = h.strip().lower()
+                    if h and h not in rows_done: rows_done.add(h); todo.append((h, kind))
+    end, n, bad = time.time() + minutes * 60, 0, 0
+    with open(OUT, "a", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        for h, kind in todo:
+            if time.time() > end: break
+            t0 = time.time()
+            try: d = js(mode="info", user=h)
+            except Stop as e:
+                if str(e) == "429": time.sleep(60); continue
+                bad += 1
+                if bad >= 5: print("bios stopped:", e); break
+                time.sleep(5); continue
+            u = d.get("user")
+            if d.get("status") != "ok" or not isinstance(u, dict):
+                txt = str(d.get("text") or "")
+                if re.search(r"balance|limit|subscri|tariff|key|баланс|лимит|подписк|тариф|ключ", txt, re.I): print("bios stopped: Parser refused"); break
+                if re.search(r"not found|не найден", txt, re.I): w.writerow([h, "noprofile", "", "", "", "", kind]); n += 1; bad = 0; continue
+                bad += 1
+                if bad >= 5: print("bios stopped: unknown answers"); break
+                continue
+            bad = 0; bio = re.sub(r"\s+", " ", str(pick(u, "biography", "bio", "description")))
+            m = EMAIL.search(str(pick(u, "public_email", "business_email", "email")) or "") or EMAIL.search(bio)
+            k = kind
+            if kind == "creators": k = "stores" if STORE.search(bio) else "brands" if BRAND.search(bio) else kind
+            w.writerow([h, "hit" if k != "creators" or HIT.search(bio) else "ok", pick(u, "follower_count", "followers_count", "edge_followed_by", "followers"), m.group(0) if m else "", pick(u, "full_name", "name"), bio, k]); n += 1
+            time.sleep(max(0, 0.5 - (time.time() - t0)))  # 120 a minute, the limit is 180
+    print(len(todo), "waiting,", n, "bios read"); return n
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1] == "test":
+            res = []
+            for h in sys.argv[2].split(",")[:5]: res.append({"asked": h, "answer": js(mode="info", user=h)}); time.sleep(1)
+            json.dump(res, open(f"{P}/info-test.json", "w"), indent=1, ensure_ascii=False); print(sum(r["answer"].get("status") == "ok" for r in res), "of", len(res), "ok")
+        else:
+            d = js(mode="status", status=7)
+            if d.get("status") != "ok": raise Stop("status refused")
+            json.dump(d, open(f"{P}/status.json", "w"), indent=1, ensure_ascii=False)
+            tasks, plan = d.get("tasks", []), read_plan()
+            print("collected", collect(tasks, plan)); print("start:", start(tasks, plan)); bios(float(sys.argv[2]))
+    except Stop as e: print("stopped:", e); sys.exit(1)
