@@ -1,6 +1,6 @@
 """Parser autopilot. Runs inside the PRIVATE data repo (cwd); prints only counts, because these logs are public.
 Usage: parser_auto.py test <handles>   read a few bios, save the raw answers in data/parser/info-test.json
-       parser_auto.py run <minutes>    collect finished tasks, start the next approved one, read bios
+       parser_auto.py run <minutes>[,most bios]  collect finished tasks, start the next approved one, read bios
 plan.csv: name,kind(creators|brands|stores),collect(likes|comments|authors),links,approved(yes),tid,state
 Never deletes or finishes a task, never uses paid filtering, starts only rows with approved=yes."""
 import csv, glob, io, json, os, re, sys, time
@@ -93,23 +93,22 @@ def pick(u, *names):
         if isinstance(v, dict): v = v.get("count")
         if v not in (None, ""): return v
     return ""
-def bios(minutes):
+def bios(minutes, cap=0):
     rows_done = set()
     for f in (f"{A}/bio-api.csv", OUT):
         if os.path.exists(f): rows_done |= {r[0].lower() for r in csv.reader(open(f, encoding="utf-8-sig")) if r}
     todo = []
-    for kind in KINDS:
-        fs = [f"{P}/queue-{kind}.txt"] + ([f"{A}/bio-queue.txt"] if kind == "creators" else [])
-        for f in fs:
+    order = [(f"{P}/queue-first.txt", "creators")] + [(f"{P}/queue-{k}.txt", k) for k in KINDS] + [(f"{A}/bio-queue.txt", "creators")]
+    for f, kind in order:
             if os.path.exists(f):
                 for h in open(f, encoding="utf-8"):
                     h = h.strip().lower()
-                    if h and h not in rows_done: rows_done.add(h); todo.append((h, kind))
-    end, n, bad = time.time() + minutes * 60, 0, 0
+                    if h and h not in rows_done: rows_done.add(h); todo.append((h, kind, 0))
+    total = len(todo); end, n, bad = time.time() + minutes * 60, 0, 0
     with open(OUT, "a", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        for h, kind in todo:
-            if time.time() > end: break
+        for h, kind, tries in todo:
+            if time.time() > end or (cap and n >= cap): break
             t0 = time.time()
             try: d = js(mode="info", user=h)
             except Stop as e:
@@ -122,16 +121,17 @@ def bios(minutes):
                 txt = str(d.get("text") or "")
                 if re.search(r"balance|limit|subscri|tariff|key|баланс|лимит|подписк|тариф|ключ", txt, re.I): print("bios stopped: Parser refused"); break
                 if re.search(r"not found|не найден", txt, re.I): w.writerow([h, "noprofile", "", "", "", "", kind]); n += 1; bad = 0; continue
-                bad += 1
-                if bad >= 5: print("bios stopped: unknown answers"); break
-                continue
+                bad += 1  # "unknown error" is common at Parser: try later, twice at most, then leave it for the next run
+                if bad >= 40: print("bios stopped: only errors"); break
+                if tries < 2: todo.append((h, kind, tries + 1))
+                time.sleep(1); continue
             bad = 0; bio = re.sub(r"\s+", " ", str(pick(u, "biography", "bio", "description")))
             m = EMAIL.search(str(pick(u, "public_email", "business_email", "email")) or "") or EMAIL.search(bio)
             k = kind
             if kind == "creators": k = "stores" if STORE.search(bio) else "brands" if BRAND.search(bio) else kind
             w.writerow([h, "hit" if k != "creators" or HIT.search(bio) else "ok", pick(u, "follower_count", "followers_count", "edge_followed_by", "followers"), m.group(0) if m else "", pick(u, "full_name", "name"), bio, k]); n += 1
             time.sleep(max(0, 0.5 - (time.time() - t0)))  # 120 a minute, the limit is 180
-    print(len(todo), "waiting,", n, "bios read"); return n
+    print(total, "waiting,", n, "bios read"); return n
 
 if __name__ == "__main__":
     try:
@@ -152,6 +152,6 @@ if __name__ == "__main__":
             if d.get("status") != "ok": raise Stop("status refused")
             json.dump(d, open(f"{P}/status.json", "w"), indent=1, ensure_ascii=False)
             tasks, plan = d.get("tasks", []), read_plan()
-            print("collected", collect(tasks, plan)); print("start:", start(tasks, plan)); bios(float(sys.argv[2]))
+            print("collected", collect(tasks, plan)); print("start:", start(tasks, plan)); bios(*[int(x) for x in sys.argv[2].split(",")])
     except Stop as e: print("stopped:", e); sys.exit(1)
     except requests.RequestException as e: print("no connection:", type(e).__name__); sys.exit(1)
