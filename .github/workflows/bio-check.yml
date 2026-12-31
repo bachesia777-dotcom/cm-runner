@@ -1,0 +1,43 @@
+name: Bio check
+# Reads public bios with the free official Instagram API. Runs here because minutes are free in a public project.
+# People's data is written only to the private repo. This log shows counts, nothing else.
+on:
+  schedule: [{cron: "17 */6 * * *"}]
+  workflow_dispatch:
+    inputs:
+      minutes: { required: false, default: "330" }
+permissions: { contents: read, actions: write }
+concurrency: { group: bio-check, cancel-in-progress: false }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bachesia777-dotcom/content-machine
+          token: ${{ secrets.PRIVATE_REPO_KEY }}
+          sparse-checkout: |
+            data/affiliates
+            robot
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          META_PAGE_TOKEN_2: ${{ secrets.META_PAGE_TOKEN_2 }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
+          GRAPH_VERSION: ${{ vars.GRAPH_VERSION }}
+          MIN: ${{ inputs.minutes || '330' }}
+        run: |
+          pip install -q requests
+          git config user.name "content-machine-bot"
+          git config user.email "content-machine-bot@users.noreply.github.com"
+          code=0; python robot/bio_check.py "$MIN" > ../out.txt 2> ../err.txt || code=$?
+          grep -E '^[0-9]+ to check$|^checked [0-9]+$' ../out.txt || true
+          grep -oE '^[A-Za-z.]*(Error|Exception|Exit)\b' ../err.txt | tail -1 || true
+          exit $code
+      - name: Keep the schedule alive
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/bio-check.yml/enable"
