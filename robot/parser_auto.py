@@ -1,8 +1,9 @@
 """Parser autopilot. Runs inside the PRIVATE data repo (cwd); prints only counts, because these logs are public.
 Usage: parser_auto.py test <handles>   read a few bios, save the raw answers in data/parser/info-test.json
        parser_auto.py run <minutes>[,most bios]  collect finished tasks, start the next approved one, read bios
-plan.csv: name,kind(creators|brands|stores),collect(likes|comments|authors),links,approved(yes),tid,state
-Never deletes or finishes a task, never uses paid filtering, starts only rows with approved=yes."""
+plan.csv: name,kind(creators|brands|stores),collect(likes|comments|authors|tags),links,approved(yes),tid,state
+parser_auto.py finish <tid>   end one task early, its people are kept
+Never deletes a task, finishes only the one task you name, never uses paid filtering, starts only rows with approved=yes."""
 import csv, glob, io, json, os, re, sys, time
 import requests
 U, P, A = "https://parser.im/api.php", "data/parser", "data/affiliates"
@@ -40,8 +41,14 @@ def logins(text):
     if not rows or "login" not in rows[0]: return None
     i = rows[0].index("login"); s = rows[0].index("source") if "source" in rows[0] else None
     return [(r[i].strip().lower(), r[s].strip() if s is not None else "") for r in rows[1:] if len(r) > i and OKNAME.fullmatch(r[i].strip().lower())]
-def known():
+FIRST = {"dfyne.official"}  # the brand we work on now goes to the front of the bio line
+def known(kind):
     k = set()
+    if kind == "creators":  # someone whose bio was never read is not "known", even if collected before
+        for f in glob.glob(f"{A}/bio-*.csv") + glob.glob(f"{A}/bio-queue.txt") + glob.glob(f"{P}/queue-*.txt"):
+            with open(f, encoding="utf-8-sig") as fh:
+                for line in fh: k.add(line.split(",", 1)[0].strip().lower())
+        return k
     for f in glob.glob(f"{P}/*-clean.csv") + glob.glob(f"{P}/*-new-followers.csv") + glob.glob(f"{P}/*followers*.txt"):
         with open(f, encoding="utf-8-sig") as fh:
             for line in fh: k.add(re.split(r"[,;]", line, maxsplit=1)[0].strip().lower())
@@ -51,7 +58,7 @@ def collect(tasks, plan):
     if os.path.exists(SEEN): done = json.load(open(SEEN))
     else:  # first run: everything finished before today was already handled by hand
         done = [str(t["tid"]) for t in tasks if t["tid_status"] == "completed"]; json.dump(done, open(SEEN, "w"))
-    old = None; n = 0
+    n = 0
     for t in tasks:
         tid = str(t["tid"])
         if t["tid_status"] != "completed" or tid in done: continue
@@ -59,12 +66,15 @@ def collect(tasks, plan):
         kind = row["kind"] if row else ("creators" if "affiliat" in t["name"].lower() else "brands")
         got = logins(call(mode="result", tid=tid, format="csv").text)
         if got is None and int(t.get("count") or 0) > 0: print("result unreadable, tried again next run"); continue
-        old = known() if old is None else old; new = []
+        old = known(kind); new = []
         for h, s in got or []:
             if h not in old: old.add(h); new.append((h, s))
         with open(f"{P}/auto-{tid}-clean.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f); w.writerow(["username", "source"]); w.writerows(new)
-        with open(f"{P}/queue-{kind}.txt", "a", encoding="utf-8") as f: f.writelines(h + "\n" for h, _ in new)
+        for q, pick_ in (("first", True), (kind, False)):
+            hs = [h for h, s in new if (kind == "creators" and s.lower() in FIRST) == pick_]
+            if hs:
+                with open(f"{P}/queue-{q}.txt", "a", encoding="utf-8") as f: f.writelines(h + "\n" for h in hs)
         with open(f"{P}/LOG.md", "a", encoding="utf-8") as f: f.write(f"\n- {time.strftime('%Y-%m-%d')} AUTO {t['name']} {tid} ({kind}): {len(got or [])} raw -> {len(new)} new (auto-{tid}-clean.csv).{' EMPTY, check it.' if not got else ''}\n")
         done.append(tid); json.dump(done, open(SEEN, "w")); n += 1
         if row and all(x in done for x in row["tid"].split(",")): row["state"] = "done" if got else "empty"
@@ -77,10 +87,10 @@ def start(tasks, plan):
     row = next((r for r in plan if r["approved"].lower() == "yes" and not r["tid"] and not r["state"]), None)
     if not row: return "nothing approved"
     src = [x.strip().lstrip("@") for x in re.split(r"[\s,]+", row["links"]) if x.strip()]
-    kind = {"likes": ("p2", 2), "comments": ("p2", 3), "authors": ("p6", 5)}.get(row["collect"])
+    kind = {"likes": ("p2", 2), "comments": ("p2", 3), "authors": ("p6", 5), "tags": ("p6", 9)}.get(row["collect"])
     if not kind or row["kind"] not in KINDS or not 1 <= len(src) <= 10: row["state"] = "wrong row"; write_plan(plan); return "wrong row"
     p = dict(mode="create", type=kind[0], act=kind[1], name=f"AUTO {row['name']}", links=",".join(src), collect_source=1, spec="2")
-    p.update(dict(ava=1) if kind[0] == "p2" else dict(postlike1=200, postcom1=5))
+    p.update(dict(ava=1) if kind[0] == "p2" else dict(limit2=10000, **(dict(postlike1=200, postcom1=5) if row["collect"] == "authors" else {})))
     row["state"] = "starting"; write_plan(plan)  # a crash here can never start the same row twice
     d = js(**p)
     if d.get("status") == "ok" and d.get("tid"): row["tid"], row["state"] = str(d["tid"]).replace(" ", ""), "running"
@@ -98,7 +108,7 @@ def bios(minutes, cap=0):
     for f in (f"{A}/bio-api.csv", OUT):
         if os.path.exists(f): rows_done |= {r[0].lower() for r in csv.reader(open(f, encoding="utf-8-sig")) if r}
     todo = []
-    order = [(f"{P}/queue-first.txt", "creators")] + [(f"{P}/queue-{k}.txt", k) for k in KINDS] + [(f"{A}/bio-queue.txt", "creators")]
+    order = [(f"{P}/queue-first.txt", "creators"), (f"{A}/bio-queue.txt", "creators")] + [(f"{P}/queue-{k}.txt", k) for k in KINDS]
     for f, kind in order:
             if os.path.exists(f):
                 for h in open(f, encoding="utf-8"):
@@ -147,7 +157,10 @@ if __name__ == "__main__":
                     res.append({"asked": h, "way": way, "code": r.status_code, "answer": a}); time.sleep(1)
                     if isinstance(a, dict) and a.get("status") == "ok": break
             json.dump(res, open(f"{P}/info-test.json", "w"), indent=1, ensure_ascii=False); print(sum(r["answer"].get("status") == "ok" for r in res), "of", len(res), "ok")
-        else:
+        elif sys.argv[1] == "finish":
+            if not sys.argv[2].isdigit(): raise Stop("one task number, please")
+            d = js(mode="finish", tid=sys.argv[2]); print("finish:", d.get("status"), str(d.get("text") or "")[:120])
+        elif sys.argv[1] == "run":
             d = js(mode="status", status=7)
             if d.get("status") != "ok": raise Stop("status refused")
             json.dump(d, open(f"{P}/status.json", "w"), indent=1, ensure_ascii=False)

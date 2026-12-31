@@ -1,0 +1,38 @@
+name: Parser autopilot
+# Every 6 hours: collect finished tasks, start the next approved one, read bios. Data goes to the private repo only.
+on:
+  schedule: [{cron: "11 1,7,13,19 * * *"}]
+  workflow_dispatch:
+    inputs:
+      arg: { required: false, default: "120" }
+permissions: { contents: read, actions: write }
+concurrency: { group: parser-auto, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bachesia777-dotcom/content-machine
+          path: p
+          token: ${{ secrets.PRIVATE_REPO_KEY }}
+          sparse-checkout: data
+      - env:
+          PARSER_KEY: ${{ secrets.PARSER_KEY }}
+          ARG: ${{ inputs.arg || '120' }}
+        run: |
+          pip install -q requests
+          cd p
+          code=0; python ../robot/parser_auto.py run "$ARG" || code=$?
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -A data/parser data/affiliates
+          git diff --cached --quiet || git commit -qm "Parser autopilot"
+          for i in 1 2 3 4 5; do git pull -q --rebase && git push -q && break; sleep 10; done
+          git fetch -q && test -z "$(git log @{u}..HEAD --oneline)"
+          exit $code
+      - name: Keep the schedule alive (GitHub pauses quiet projects after 60 days)
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/parser-auto.yml/enable"
