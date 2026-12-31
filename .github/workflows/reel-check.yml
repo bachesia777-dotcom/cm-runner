@@ -11,7 +11,7 @@ concurrency: { group: reel-check, cancel-in-progress: false }
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - env:

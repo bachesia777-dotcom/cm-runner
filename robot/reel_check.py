@@ -4,7 +4,7 @@ import json, os, re, time, urllib.error, urllib.parse, urllib.request
 API = "https://adhrbsmnytgfqqxdtpzf.supabase.co/functions/v1/os-reels"
 VER = os.environ.get("GRAPH_VERSION", "v26.0")
 ACC = [(os.environ.get("META_PAGE_TOKEN"), os.environ.get("IG_USER_ID")), (os.environ.get("META_PAGE_TOKEN_2"), os.environ.get("IG_USER_ID_2"))]
-ACC = [a for a in ACC if all(a)]
+ACC = [(a.strip(), b.strip()) for a, b in ACC if a and b]
 
 
 def call(url, data=None, headers=None):
@@ -27,8 +27,33 @@ def ours(data=None):
     return b
 
 
+_PAGE, END = {}, time.time() + 50 * 60
+LIMIT = {4, 17, 32, 613, 80002}
+
+
+def page_token(token, ig):
+    """A user token is swapped for the token of the page behind this Instagram account."""
+    if ig not in _PAGE:
+        s, j = call(f"https://graph.facebook.com/{VER}/me/accounts?" + urllib.parse.urlencode({"fields": "access_token,instagram_business_account", "limit": 100, "access_token": token}))
+        if (j.get("error") or {}).get("code") in LIMIT:
+            return token
+        _PAGE[ig] = next((p["access_token"] for p in j.get("data", []) if (p.get("instagram_business_account") or {}).get("id") == ig and p.get("access_token")), token)
+    return _PAGE[ig]
+
+
 def media(handle, k, views=True):
+    """The bio robot shares the same free hourly limit: when it is used up, wait for a gap."""
+    while True:
+        s, j = once(handle, k, views)
+        if s == 200 or (j.get("error") or {}).get("code") not in LIMIT or time.time() > END:
+            return s, j
+        k += 1
+        time.sleep(40)
+
+
+def once(handle, k, views):
     token, ig = ACC[k % len(ACC)]
+    token = page_token(token, ig)
     f = f"business_discovery.username({handle}){{media.limit(60){{permalink,caption,like_count,comments_count{',view_count' if views else ''}}}}}"
     return call(f"https://graph.facebook.com/{VER}/{ig}?" + urllib.parse.urlencode({"fields": f, "access_token": token}))
 
@@ -73,7 +98,8 @@ def main():
 def selftest():
     s, j = media("jaffarystudios", 0)
     v = s == 200
-    if not v:
+    if not v and (j.get("error") or {}).get("code") not in LIMIT:
+        print("first try error", (j.get("error") or {}).get("code"))
         s, j = media("jaffarystudios", 0, False)
     d = (j.get("business_discovery", {}).get("media", {}) or {}).get("data", [])
     print(f"self test: status {s}, posts read {len(d)}, with views {sum('view_count' in m for m in d)}, views allowed {v}, error {(j.get('error') or {}).get('code')}")
