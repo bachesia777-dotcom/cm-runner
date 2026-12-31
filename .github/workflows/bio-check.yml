@@ -34,7 +34,7 @@ jobs:
           git config user.name "content-machine-bot"
           git config user.email "content-machine-bot@users.noreply.github.com"
           code=0; python robot/bio_check.py "$MIN" > ../out.txt 2> ../err.txt || code=$?
-          grep -E '^[0-9]+ to check$|^checked [0-9]+$' ../out.txt || true
+          grep -E '^[0-9]+ to check$|^checked [0-9]+$|^odd error [0-9A-Za-z/]+ account [01]$' ../out.txt || true
           grep -oE '^[A-Za-z.]*(Error|Exception|Exit)\b' ../err.txt | tail -1 || true
           exit $code
       - name: Keep the schedule alive
