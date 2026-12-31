@@ -1,0 +1,28 @@
+name: Reel check
+# Reads public reels that creators handed in, with the free official Instagram API. This log shows counts, nothing else.
+on:
+  schedule: [{cron: "41 */3 * * *"}]
+  push:
+    branches: [main]
+    paths: [robot/reel_check.py, .github/workflows/reel-check.yml]
+  workflow_dispatch:
+permissions: { contents: read, id-token: write, actions: write }
+concurrency: { group: reel-check, cancel-in-progress: false }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          META_PAGE_TOKEN_2: ${{ secrets.META_PAGE_TOKEN_2 }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
+          GRAPH_VERSION: v26.0
+          SELFTEST: ${{ github.event_name == 'schedule' && '0' || '1' }}
+        run: python3 robot/reel_check.py
+      - name: Keep the schedule alive
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/reel-check.yml/enable"
