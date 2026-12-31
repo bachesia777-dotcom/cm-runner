@@ -27,7 +27,7 @@ jobs:
           META_PAGE_TOKEN_2: ${{ secrets.META_PAGE_TOKEN_2 }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
-          GRAPH_VERSION: ${{ vars.GRAPH_VERSION }}
+          GRAPH_VERSION: v26.0
           MIN: ${{ inputs.minutes || '330' }}
         run: |
           pip install -q requests
