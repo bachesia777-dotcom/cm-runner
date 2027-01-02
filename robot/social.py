@@ -211,7 +211,7 @@ def buffered(service):
     need("BUFFER_API_KEY"); _, ch = buffer_info(); c = ch.get(service)
     if not c: raise Skip("not connected in Buffer")
     if service == "pinterest":
-        bs = (c.get("metadata") or {}).get("boards") or []; want = (E("PINTEREST_BOARD") or "jaffary").lower()
+        bs = (c.get("metadata") or {}).get("boards") or []; want = (E("PINTEREST_BOARD") or "Jaffary Studios").lower()
         bd = next((x for x in bs if x["name"].lower() == want), None)
         if not bd: raise RuntimeError("Pinterest board not found: " + want)      # never post on his private reference boards
         meta = {"pinterest": {"boardServiceId": bd["serviceId"], "title": P["title"][:100], "url": "https://jaffary.com"}}; assets = [{"image": {"id": asset("1.jpg")}}]; text = (CAP.split("\n\nWhich one")[0] + AI)[:500]
