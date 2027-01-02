@@ -125,14 +125,40 @@ def short(n):
     return t if len(t) <= n else t[:n - 1].rsplit(" ", 1)[0] + "…"
 
 
+def used(channel, period):
+    """How many posts this channel already has this month or today (this post itself not counted)."""
+    now = dt.datetime.now(dt.timezone.utc).strftime(period); n = 0
+    for d in os.listdir(os.path.join(a.root, "posts")):
+        p = os.path.join(a.root, "posts", d, "status.json")
+        if d != a.id and os.path.exists(p):
+            e = json.load(open(p)).get(channel, {}); n += e.get("state") in ("posted", "posting", "failed") and e.get("at", "").startswith(now)
+    return n
+
+
+def snapchat():
+    """Spotlight through bundle.social. Free plan: 20 posts a month, so at most 1 a day and 20 a month."""
+    k, = need("BUNDLE_API_KEY"); B = "https://api.bundle.social/api/v1"; H = {"x-api-key": k}
+    if used("snapchat", "%Y-%m-%d") >= 1: raise Skip("already 1 Spotlight today (free plan)")
+    if used("snapchat", "%Y-%m") >= 20: raise Skip("20 free posts this month are used")
+    team = E("BUNDLE_TEAM_ID")
+    if not team:
+        t = J(requests.get(f"{B}/team", headers=H, timeout=60), "team"); t = t.get("items", t) if isinstance(t, dict) else t; team = t[0]["id"]
+    with open(f("video.mp4"), "rb") as h:
+        up = J(requests.post(f"{B}/upload", headers=H, data={"teamId": team}, files={"file": ("video.mp4", h, "video/mp4")}, timeout=300), "upload")["id"]
+    when = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    pid = J(requests.post(f"{B}/post", headers=H, json={"teamId": team, "title": P["title"], "postDate": when, "status": "SCHEDULED", "socialAccountTypes": ["SNAPCHAT"],
+            "data": {"SNAPCHAT": {"type": "SPOTLIGHT", "description": (P["title"] + AI.replace("\n\n", " "))[:160], "uploadIds": [up]}}}, timeout=90), "post")["id"]
+    for _ in range(30):
+        time.sleep(10); d = J(requests.get(f"{B}/post/{pid}", headers=H, timeout=60), "status")
+        if d.get("status") == "POSTED": return "bundle " + pid
+        if d.get("status") == "ERROR": raise RuntimeError("Snapchat: " + json.dumps(d.get("errors") or d.get("error"))[:400])
+    return "bundle " + pid + " (sent, not confirmed yet)"
+
+
 def x():
     k = need("X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"); text = short(270)
     if re.search(r"https?://|www\.|\b[\w-]+\.(com|co|net|org|nl|io|shop|store)\b", text, re.I): raise RuntimeError("a link costs $0.20, take it out")
-    month = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m"); used = 0
-    for d in os.listdir(os.path.join(a.root, "posts")):
-        p = os.path.join(a.root, "posts", d, "status.json")
-        if os.path.exists(p): used += json.load(open(p)).get("x", {}).get("at", "").startswith(month)
-    if used >= X_MAX_MONTH: raise RuntimeError("X budget for this month is used")
+    if used("x", "%Y-%m") >= X_MAX_MONTH: raise RuntimeError("X budget for this month is used")
     from requests_oauthlib import OAuth1
     au = OAuth1(*k); ids = []
     for i in range(1, min(N, 4) + 1):
@@ -199,7 +225,7 @@ def buffered(service):
 
 JOBS = {f"instagram:{k}": (lambda k=k: instagram(k)) for k in P.get("instagram_accounts", [])}
 JOBS.update(facebook=facebook, threads=threads, x=x, linkedin=linkedin, telegram=telegram, bluesky=bluesky,
-            tiktok=lambda: buffered("tiktok"), pinterest=lambda: buffered("pinterest"), youtube=lambda: buffered("youtube"))
+            tiktok=lambda: buffered("tiktok"), pinterest=lambda: buffered("pinterest"), youtube=lambda: buffered("youtube"), snapchat=snapchat)
 
 
 def check():
@@ -211,20 +237,7 @@ def check():
         except Exception as e: out[n] = "FAIL " + str(e)
         print(n, "->", "ok" if not str(out[n]).startswith(("FAIL", "not")) else str(out[n]).split(":")[0][:40])
     for k in ("jaffarym", "jaffarystudios"):
-        def tall():
-            tok, uid, _ = ig._cfg(k); kids = [ig_child(k, f"{i}.jpg") for i in (1, 2)]
-            c = J(requests.post(f"{ig.GRAPH}/{V}/{uid}/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": "test", "is_ai_generated": "true", "access_token": tok}, timeout=90), "carousel")["id"]
-            wait(f"{ig.GRAPH}/{V}/{c}", {"fields": "status_code,status", "access_token": tok}, "status_code"); return c
-        t("carousel 9:16, not published " + k, tall)
-        def sizes():
-            import io; from PIL import Image
-            tok, uid, _ = ig._cfg(k); o = []
-            for m in J(requests.get(f"{ig.GRAPH}/{V}/{uid}/media", params={"fields": "permalink,media_type,children{media_url,media_type}", "limit": 40, "access_token": tok}, timeout=60), "media")["data"]:
-                if m["media_type"] == "CAROUSEL_ALBUM" and len(o) < 4:
-                    o.append([m["permalink"]] + [Image.open(io.BytesIO(requests.get(c["media_url"], timeout=60).content)).size for c in m["children"]["data"][:3] if c["media_type"] == "IMAGE"])
-            return o
-        t("sizes of his carousels " + k, sizes)
-        t("instagram " + k, lambda: ig_child(k, "ig1.jpg")); t("instagram 9:16 " + k, lambda: ig_child(k, "1.jpg")); t("page " + k, lambda: fb_page(k)[1])
+        t("instagram " + k, lambda: ig_child(k, "ig1.jpg")); t("page " + k, lambda: fb_page(k)[1])
         t("permissions " + k, lambda: J(requests.get(f"{ig.GRAPH}/{V}/debug_token", params={"input_token": ig._cfg(k)[0], "access_token": ig._cfg(k)[0]}, timeout=60), "token")["data"].get("scopes"))
         def up():
             tok, pid = fb_page(k)
@@ -232,8 +245,23 @@ def check():
             return i
         t("facebook upload " + k, up)
     t("buffer", lambda: [c for c in buffer_info()[1]])
-    for n, ks in {"threads": ["THREADS_TOKEN"], "x": ["X_ACCESS_TOKEN"], "linkedin": ["LINKEDIN_TOKEN"], "telegram": ["TELEGRAM_BOT_TOKEN"], "bluesky": ["BLUESKY_HANDLE"]}.items(): t(n, lambda: bool(need(*ks)))
+    for n in ("threads", "x", "linkedin", "telegram", "bluesky", "snapchat"): t(n, lambda: who(n))
     json.dump(out, open(os.path.join(a.root, "check.json"), "w"), indent=1, default=str); save_plain()
+
+
+def who(name):
+    """Real login test per channel, nothing is posted."""
+    if name == "threads": return J(requests.get("https://graph.threads.net/v1.0/me", params={"fields": "username", "access_token": need("THREADS_TOKEN")[0]}, timeout=60), "threads")["username"]
+    if name == "telegram":
+        t, c = need("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL"); b = J(requests.get(f"https://api.telegram.org/bot{t}/getMe", timeout=60), "bot")["result"]["id"]
+        m = J(requests.get(f"https://api.telegram.org/bot{t}/getChatMember", params={"chat_id": c, "user_id": b}, timeout=60), "channel")["result"]
+        if not m.get("can_post_messages"): raise RuntimeError("the bot is no admin of the channel")
+        return "ok"
+    if name == "bluesky":
+        u, w = need("BLUESKY_HANDLE", "BLUESKY_APP_PASSWORD"); return J(requests.post("https://bsky.social/xrpc/com.atproto.server.createSession", json={"identifier": u, "password": w}, timeout=60), "login")["handle"]
+    if name == "linkedin": need("LINKEDIN_AUTHOR"); return J(requests.get("https://api.linkedin.com/v2/userinfo", headers={"Authorization": "Bearer " + need("LINKEDIN_TOKEN")[0]}, timeout=60), "linkedin")["sub"]
+    if name == "snapchat": return J(requests.get("https://api.bundle.social/api/v1/team", headers={"x-api-key": need("BUNDLE_API_KEY")[0]}, timeout=60), "bundle") and "ok"
+    need("X_API_KEY", "X_API_SECRET", "X_ACCESS_TOKEN", "X_ACCESS_SECRET"); return "keys are there, not tested (a test costs money)"
 
 
 def save_plain():

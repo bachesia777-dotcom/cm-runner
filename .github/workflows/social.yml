@@ -33,13 +33,16 @@ jobs:
           TELEGRAM_CHANNEL: ${{ secrets.TELEGRAM_CHANNEL }}
           BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          PINTEREST_BOARD: ${{ secrets.PINTEREST_BOARD }}
+          BUNDLE_API_KEY: ${{ secrets.BUNDLE_API_KEY }}
+          BUNDLE_TEAM_ID: ${{ secrets.BUNDLE_TEAM_ID }}
           SRC_TOKEN: ${{ secrets.PRIVATE_REPO_KEY }}
           SRC_REPO: bachesia777-dotcom/content-machine
           MODE: ${{ inputs.mode }}
           ID: ${{ inputs.id }}
           ONLY: ${{ inputs.only }}
         run: |
-          pip install -q requests requests_oauthlib pillow
+          pip install -q requests requests_oauthlib
           git config --global user.name "content-machine-bot"
           git config --global user.email "content-machine-bot@users.noreply.github.com"
           git clone -q --depth 1 -b social "https://x-access-token:${SRC_TOKEN}@github.com/${SRC_REPO}.git" q
