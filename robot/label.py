@@ -1,10 +1,10 @@
-"""Text on a picture, to cover a bad logo. python robot/label.py in.jpg out.jpg "line 1|line 2" X Y SIZE box|outline [angle]  (X,Y = centre, 0-1)"""
-import sys, subprocess
+"""Text on a picture, to cover a bad logo. python robot/label.py in.jpg out.jpg "line 1|line 2" X Y SIZE box|outline [angle]; LABEL_FONT=/path/font.ttf for another font  (X,Y = centre, 0-1)"""
+import os, sys, subprocess
 from PIL import Image, ImageDraw, ImageFont
 i, o, txt, x, y, size, kind = sys.argv[1:8]; ang = float(sys.argv[8]) if len(sys.argv) > 8 else 0
 im = Image.open(i).convert("RGB"); W, H = im.size; px = round(W * float(size)); lines = txt.split("|")
-path = subprocess.run(["fc-match", "-f", "%{file}", "Inter Display:style=ExtraBold" if kind == "box" else "Inter Display:style=Black"], capture_output=True, text=True).stdout
-S = 2; f = ImageFont.truetype(path, px * S); ws = [f.getlength(l) for l in lines]; lh = px * S * 1.34; pad = px * S * .34
+path = os.environ.get("LABEL_FONT") or subprocess.run(["fc-match", "-f", "%{file}", "Inter Display:style=ExtraBold" if kind == "box" else "Inter Display:style=Black"], capture_output=True, text=True).stdout
+S = 2; f = ImageFont.truetype(path, px * S); ws = [f.getlength(l) for l in lines]; lh = px * S * (1.42 if os.environ.get("LABEL_FONT") else 1.34); pad = px * S * .34
 L = Image.new("RGBA", (int(max(ws) + pad * 6), int(lh * len(lines) + pad * 4)), (0, 0, 0, 0)); d = ImageDraw.Draw(L); cx = L.width / 2
 if kind == "box":
     for n, w in enumerate(ws):
