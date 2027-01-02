@@ -246,7 +246,7 @@ def check():
             i = J(requests.post(f"{ig.GRAPH}/{V}/{pid}/photos", data={"published": "false", "temporary": "true", "access_token": tok}, files={"source": open(f("1.jpg"), "rb")}, timeout=120), "photo")["id"]
             return i
         t("facebook upload " + k, up)
-    t("buffer", lambda: [c for c in buffer_info()[1]])
+    t("buffer", lambda: {k: [b["name"] for b in ((c.get("metadata") or {}).get("boards") or [])] for k, c in buffer_info()[1].items()})
     for n in ("threads", "x", "linkedin", "telegram", "bluesky", "snapchat"): t(n, lambda: who(n))
     json.dump(out, open(os.path.join(a.root, "check.json"), "w"), indent=1, default=str); save_plain()
 
