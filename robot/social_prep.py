@@ -6,7 +6,7 @@ from PIL import Image, ImageFilter
 
 ap = argparse.ArgumentParser()
 ap.add_argument("src"); ap.add_argument("out"); ap.add_argument("--id", required=True); ap.add_argument("--title", required=True)
-ap.add_argument("--caption-file", required=True); ap.add_argument("--ig", choices=["pad", "crop"], default="crop"); ap.add_argument("--up", default="", help="per image, how far down the crop starts, 0 to 1, e.g. 2:0.9,5:0.1"); ap.add_argument("--sec", type=float, default=2.4)
+ap.add_argument("--caption-file", required=True); ap.add_argument("--ig", choices=["pad", "crop"], default="crop"); ap.add_argument("--up", default="", help="per image, how far down the crop starts, 0 to 1, e.g. 2:0.9,5:0.1"); ap.add_argument("--ai-label", action="store_true", help="the robot adds the AI label on every channel"); ap.add_argument("--sec", type=float, default=2.4)
 a = ap.parse_args()
 files = sorted(glob.glob(os.path.join(a.src, "[0-9]*.jpg")), key=lambda f: int(os.path.basename(f).split(".")[0]))
 UP = {int(x.split(":")[0]): float(x.split(":")[1]) for x in a.up.split(",") if x}
@@ -48,6 +48,6 @@ cmd += ["-filter_complex", flt.rstrip(";"), "-map", f"[{last}]", "-map", f"{len(
         "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", os.path.join(a.out, "video.mp4")]
 subprocess.run(cmd, check=True)
 cap = open(a.caption_file, encoding="utf-8").read().strip()
-json.dump({"id": a.id, "title": a.title, "caption": cap, "count": len(files), "approved": False, "instagram_accounts": ["jaffarystudios"]},
+json.dump({"id": a.id, "title": a.title, "caption": cap, "count": len(files), "approved": False, "ai_label": a.ai_label, "instagram_accounts": ["jaffarystudios"]},
           open(os.path.join(a.out, "post.json"), "w"), indent=1, ensure_ascii=False)
 print("ready", a.id, len(files))

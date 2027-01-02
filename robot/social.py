@@ -14,7 +14,8 @@ ap = argparse.ArgumentParser(); ap.add_argument("mode", choices=["check", "post"
 a = ap.parse_args()
 assert re.fullmatch(r"[\w-]{1,60}", a.id)
 D = os.path.join(a.root, "posts", a.id); P = json.load(open(os.path.join(D, "post.json"), encoding="utf-8")); N = P["count"]; CAP = P["caption"]
-AI = "\n\nImages made with AI."      # for channels that have no AI label of their own
+LABEL = P.get("ai_label", False) is True      # per slideshow: true = the robot adds the AI label, false = it does not
+AI = "\n\nImages made with AI." if LABEL else ""      # for channels that have no AI label of their own
 SF = os.path.join(D, "status.json"); S = json.load(open(SF)) if os.path.exists(SF) else {}
 f = lambda n: os.path.join(D, n)
 
@@ -67,7 +68,7 @@ def ig_child(acct, name):
 
 def instagram(acct):
     tok, uid, _ = ig._cfg(acct); kids = [ig_child(acct, f"ig{i}.jpg") for i in range(1, N + 1)]
-    c = J(requests.post(f"{ig.GRAPH}/{V}/{uid}/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": CAP, "is_ai_generated": "true", "access_token": tok}, timeout=90), "carousel")["id"]
+    c = J(requests.post(f"{ig.GRAPH}/{V}/{uid}/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": CAP, **({"is_ai_generated": "true"} if LABEL else {}), "access_token": tok}, timeout=90), "carousel")["id"]
     wait(f"{ig.GRAPH}/{V}/{c}", {"fields": "status_code,status", "access_token": tok}, "status_code")
     m = J(requests.post(f"{ig.GRAPH}/{V}/{uid}/media_publish", data={"creation_id": c, "access_token": tok}, timeout=90), "publish")["id"]
     return J(requests.get(f"{ig.GRAPH}/{V}/{m}", params={"fields": "permalink", "access_token": tok}, timeout=60), "link").get("permalink", m)
@@ -87,6 +88,7 @@ def facebook(acct="jaffarystudios"):
             ids.append(J(requests.post(f"{ig.GRAPH}/{V}/{pid}/photos", data={"published": "false", "access_token": tok}, files={"source": h}, timeout=180), "photo")["id"])
     d = {"message": CAP, "access_token": tok}; d.update({f"attached_media[{k}]": json.dumps({"media_fbid": x}) for k, x in enumerate(ids)})
     post = J(requests.post(f"{ig.GRAPH}/{V}/{pid}/feed", data=d, timeout=90), "feed")["id"]
+    if not LABEL: return f"https://www.facebook.com/{post}"
     r = requests.post(f"{ig.GRAPH}/{V}/{post}", data={"is_ai_generated": "true", "access_token": tok}, timeout=60)
     return f"https://www.facebook.com/{post}" + ("" if r.status_code < 400 else " AI LABEL FAILED, add it by hand")
 
@@ -163,7 +165,7 @@ def x():
     au = OAuth1(*k); ids = []
     for i in range(1, min(N, 4) + 1):
         d = J(requests.post("https://api.x.com/2/media/upload", auth=au, data={"media_category": "tweet_image"}, files={"media": open(f(f"s{i}.jpg"), "rb")}, timeout=120), "image"); ids.append(str(d["data"]["id"]))
-    d = J(requests.post("https://api.x.com/2/tweets", auth=au, json={"text": text, "media": {"media_ids": ids}, "made_with_ai": True}, timeout=60), "post")
+    d = J(requests.post("https://api.x.com/2/tweets", auth=au, json={"text": text, "media": {"media_ids": ids}, **({"made_with_ai": True} if LABEL else {})}, timeout=60), "post")
     return "https://x.com/i/status/" + d["data"]["id"]
 
 
@@ -214,9 +216,9 @@ def buffered(service):
         if not bd: raise RuntimeError("Pinterest board not found: " + want)      # never post on his private reference boards
         meta = {"pinterest": {"boardServiceId": bd["serviceId"], "title": P["title"][:100], "url": "https://jaffary.com"}}; assets = [{"image": {"id": asset("1.jpg")}}]; text = (CAP.split("\n\nWhich one")[0] + AI)[:500]
     elif service == "tiktok":
-        meta = {"tiktok": {"isAiGenerated": True, "isBrandOrganic": True}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = CAP
+        meta = {"tiktok": {"isAiGenerated": LABEL, "isBrandOrganic": True}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = CAP
     else:
-        meta = {"youtube": {"title": P["title"][:100], "categoryId": "26", "isAiGenerated": True, "madeForKids": False, "type": "short"}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = CAP
+        meta = {"youtube": {"title": P["title"][:100], "categoryId": "26", "isAiGenerated": LABEL, "madeForKids": False, "type": "short"}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = CAP
     d = gql("mutation($i: CreatePostInput!){ createPost(input:$i){ __typename ... on PostActionSuccess { post { id } } ... on MutationError { message } } }",
             {"i": {"channelId": c["id"], "text": text, "schedulingType": "automatic", "mode": "shareNow", "assets": assets, "metadata": meta}})["createPost"]
     if d.get("message"): raise RuntimeError(d["message"])
