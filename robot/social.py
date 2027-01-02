@@ -28,7 +28,7 @@ if a.mode == "grab":      # --id new name, --only account/shortcode: copy one of
     json.dump({k: hit.get(k) for k in ("permalink", "caption", "timestamp", "like_count")}, open(os.path.join(G, "info.json"), "w"), ensure_ascii=False, indent=1)
     g = lambda *c: subprocess.run(["git", "-C", a.root, *c], check=True, capture_output=True)
     g("add", "-A"); g("commit", "-qm", "grab"); g("pull", "-q", "--rebase", "origin", "social"); g("push", "-q", "origin", "HEAD:social"); print("saved", n, "images"); sys.exit(0)
-P = json.load(open(os.path.join(D, "post.json"), encoding="utf-8")); N = P["count"]; CAP = P["caption"]
+P = json.load(open(os.path.join(D, "post.json"), encoding="utf-8")); N = P["count"]; CAP = P["caption"]; TEXTS = P.get("texts") or {}; TITLE = lambda ch: (P.get("titles") or {}).get(ch) or P["title"]      # texts/titles: own version per channel
 LABEL = P.get("ai_label", False) is True      # per slideshow: true = the robot adds the AI label, false = it does not
 AI = "\n\nImages made with AI." if LABEL else ""      # for channels that have no AI label of their own
 SF = os.path.join(D, "status.json"); S = json.load(open(SF)) if os.path.exists(SF) else {}
@@ -138,7 +138,7 @@ def bluesky():
 
 
 def short(n):
-    t = CAP.replace("1 to 6", "1 to 4")    # these channels show 4 images
+    t = (TEXTS.get("short") or CAP).replace("1 to 6", "1 to 4")    # these channels show 4 images
     return t if len(t) <= n else t[:n - 1].rsplit(" ", 1)[0] + "…"
 
 
@@ -229,11 +229,11 @@ def buffered(service):
         bs = (c.get("metadata") or {}).get("boards") or []; want = (E("PINTEREST_BOARD") or "Jaffary Studios").lower()
         bd = next((x for x in bs if x["name"].lower() == want), None)
         if not bd: raise RuntimeError("Pinterest board not found: " + want)      # never post on his private reference boards
-        meta = {"pinterest": {"boardServiceId": bd["serviceId"], "title": P["title"][:100], "url": "https://jaffary.com"}}; assets = [{"image": {"id": asset("1.jpg")}}]; text = (CAP.split("\n\nWhich one")[0] + AI)[:500]
+        meta = {"pinterest": {"boardServiceId": bd["serviceId"], "title": TITLE("pinterest")[:100], "url": "https://jaffary.com"}}; assets = [{"image": {"id": asset("1.jpg")}}]; text = ((TEXTS.get("pinterest") or CAP.split("\n\nWhich one")[0]) + AI)[:500]
     elif service == "tiktok":
-        meta = {"tiktok": {"isAiGenerated": LABEL, "isBrandOrganic": True}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = CAP
+        meta = {"tiktok": {"isAiGenerated": LABEL, "isBrandOrganic": True}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = TEXTS.get(service) or CAP
     else:
-        meta = {"youtube": {"title": P["title"][:100], "categoryId": "26", "isAiGenerated": LABEL, "madeForKids": False, "type": "short"}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = CAP
+        meta = {"youtube": {"title": TITLE("youtube")[:100], "categoryId": "26", "isAiGenerated": LABEL, "madeForKids": False, "type": "short"}}; assets = [{"video": {"id": asset("video.mp4")}}]; text = TEXTS.get(service) or CAP
     d = gql("mutation($i: CreatePostInput!){ createPost(input:$i){ __typename ... on PostActionSuccess { post { id } } ... on MutationError { message } } }",
             {"i": {"channelId": c["id"], "text": text, "schedulingType": "automatic", "mode": "shareNow", "assets": assets, "metadata": meta}})["createPost"]
     if d.get("message"): raise RuntimeError(d["message"])
