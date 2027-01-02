@@ -39,7 +39,7 @@ jobs:
           ID: ${{ inputs.id }}
           ONLY: ${{ inputs.only }}
         run: |
-          pip install -q requests requests_oauthlib
+          pip install -q requests requests_oauthlib pillow
           git config --global user.name "content-machine-bot"
           git config --global user.email "content-machine-bot@users.noreply.github.com"
           git clone -q --depth 1 -b social "https://x-access-token:${SRC_TOKEN}@github.com/${SRC_REPO}.git" q

@@ -211,6 +211,19 @@ def check():
         except Exception as e: out[n] = "FAIL " + str(e)
         print(n, "->", "ok" if not str(out[n]).startswith(("FAIL", "not")) else str(out[n]).split(":")[0][:40])
     for k in ("jaffarym", "jaffarystudios"):
+        def tall():
+            tok, uid, _ = ig._cfg(k); kids = [ig_child(k, f"{i}.jpg") for i in (1, 2)]
+            c = J(requests.post(f"{ig.GRAPH}/{V}/{uid}/media", data={"media_type": "CAROUSEL", "children": ",".join(kids), "caption": "test", "is_ai_generated": "true", "access_token": tok}, timeout=90), "carousel")["id"]
+            wait(f"{ig.GRAPH}/{V}/{c}", {"fields": "status_code,status", "access_token": tok}, "status_code"); return c
+        t("carousel 9:16, not published " + k, tall)
+        def sizes():
+            import io; from PIL import Image
+            tok, uid, _ = ig._cfg(k); o = []
+            for m in J(requests.get(f"{ig.GRAPH}/{V}/{uid}/media", params={"fields": "permalink,media_type,children{media_url,media_type}", "limit": 40, "access_token": tok}, timeout=60), "media")["data"]:
+                if m["media_type"] == "CAROUSEL_ALBUM" and len(o) < 4:
+                    o.append([m["permalink"]] + [Image.open(io.BytesIO(requests.get(c["media_url"], timeout=60).content)).size for c in m["children"]["data"][:3] if c["media_type"] == "IMAGE"])
+            return o
+        t("sizes of his carousels " + k, sizes)
         t("instagram " + k, lambda: ig_child(k, "ig1.jpg")); t("instagram 9:16 " + k, lambda: ig_child(k, "1.jpg")); t("page " + k, lambda: fb_page(k)[1])
         t("permissions " + k, lambda: J(requests.get(f"{ig.GRAPH}/{V}/debug_token", params={"input_token": ig._cfg(k)[0], "access_token": ig._cfg(k)[0]}, timeout=60), "token")["data"].get("scopes"))
         def up():
