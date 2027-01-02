@@ -10,6 +10,6 @@ if kind == "box":
     for n, w in enumerate(ws):
         t = pad * 2 + n * lh; d.rounded_rectangle((cx - w / 2 - pad, t - 1, cx + w / 2 + pad, t + lh + 1), px * S * .24, fill="white")
 for n, l in enumerate(lines):
-    d.text((cx, pad * 2 + n * lh + lh / 2), l, font=f, fill="black", anchor="mm", **({"stroke_width": round(px * S * .13), "stroke_fill": "white"} if kind != "box" else {}))
+    d.text((cx, pad * 2 + n * lh + lh / 2 - (px * S * .1 if os.environ.get("LABEL_FONT") else 0)), l, font=f, fill="black", anchor="mm", **({"stroke_width": round(px * S * .13), "stroke_fill": "white"} if kind != "box" else {}))
 L = L.resize((L.width // S, L.height // S), Image.LANCZOS).rotate(ang, expand=True, resample=Image.BICUBIC)
 im.paste(L, (round(W * float(x) - L.width / 2), round(H * float(y) - L.height / 2)), L); im.save(o, quality=95, subsampling=0)
