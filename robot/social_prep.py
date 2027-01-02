@@ -6,9 +6,10 @@ from PIL import Image, ImageFilter
 
 ap = argparse.ArgumentParser()
 ap.add_argument("src"); ap.add_argument("out"); ap.add_argument("--id", required=True); ap.add_argument("--title", required=True)
-ap.add_argument("--caption-file", required=True); ap.add_argument("--ig", choices=["pad", "crop"], default="pad"); ap.add_argument("--sec", type=float, default=2.4)
+ap.add_argument("--caption-file", required=True); ap.add_argument("--ig", choices=["pad", "crop"], default="crop"); ap.add_argument("--up", default="", help="per image, how far down the crop starts, 0 to 1, e.g. 2:0.9,5:0.1"); ap.add_argument("--sec", type=float, default=2.4)
 a = ap.parse_args()
 files = sorted(glob.glob(os.path.join(a.src, "[0-9]*.jpg")), key=lambda f: int(os.path.basename(f).split(".")[0]))
+UP = {int(x.split(":")[0]): float(x.split(":")[1]) for x in a.up.split(",") if x}
 assert 2 <= len(files) <= 10, "need 2 to 10 images"
 os.makedirs(a.out, exist_ok=True)
 
@@ -24,9 +25,9 @@ def save(im, name, limit):
 ims = [Image.open(f).convert("RGB") for f in files]
 for i, im in enumerate(ims, 1):
     save(im, f"{i}.jpg", 7_500_000)
-    W, H = im.size; w, h = 1440, 1800                       # Instagram by API: 4:5 is the tallest
+    W, H = im.size; w, h = 1440, 1920                       # Instagram shows 3:4, same as his own posts
     if a.ig == "crop":
-        r = im.resize((w, round(H * w / W)), Image.LANCZOS); y = round((r.height - h) * .35); ig = r.crop((0, y, w, y + h))
+        r = im.resize((w, round(H * w / W)), Image.LANCZOS); y = round((r.height - h) * UP.get(i, .5)); ig = r.crop((0, y, w, y + h))
     else:
         bg = im.resize((w, round(H * w / W)), Image.LANCZOS); y = (bg.height - h) // 2
         bg = bg.crop((0, y, w, y + h)).filter(ImageFilter.GaussianBlur(60)); fg = im.resize((round(W * h / H), h), Image.LANCZOS)
@@ -47,6 +48,6 @@ cmd += ["-filter_complex", flt.rstrip(";"), "-map", f"[{last}]", "-map", f"{len(
         "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", os.path.join(a.out, "video.mp4")]
 subprocess.run(cmd, check=True)
 cap = open(a.caption_file, encoding="utf-8").read().strip()
-json.dump({"id": a.id, "title": a.title, "caption": cap, "count": len(files), "approved": False, "instagram_accounts": []},
+json.dump({"id": a.id, "title": a.title, "caption": cap, "count": len(files), "approved": False, "instagram_accounts": ["jaffarystudios"]},
           open(os.path.join(a.out, "post.json"), "w"), indent=1, ensure_ascii=False)
 print("ready", a.id, len(files))
