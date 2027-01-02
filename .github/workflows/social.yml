@@ -2,7 +2,7 @@ name: Social
 on:
   workflow_dispatch:
     inputs:
-      mode: { type: choice, options: [check, post], default: check }
+      mode: { type: choice, options: [check, post, grab], default: check }
       id: { required: true }
       only: { default: "" }
 permissions: { contents: read }

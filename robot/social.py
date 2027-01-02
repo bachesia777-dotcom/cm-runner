@@ -10,10 +10,25 @@ import ig
 E = lambda k: os.environ.get(k, "").strip()
 V = E("GRAPH_VERSION") or "v27.0"
 X_MAX_MONTH = 120          # 120 x $0.015 = $1.80. Hard stop: X can never cost more.
-ap = argparse.ArgumentParser(); ap.add_argument("mode", choices=["check", "post"]); ap.add_argument("--root", required=True); ap.add_argument("--id", required=True); ap.add_argument("--only", default="")
+ap = argparse.ArgumentParser(); ap.add_argument("mode", choices=["check", "post", "grab"]); ap.add_argument("--root", required=True); ap.add_argument("--id", required=True); ap.add_argument("--only", default="")
 a = ap.parse_args()
 assert re.fullmatch(r"[\w-]{1,60}", a.id)
-D = os.path.join(a.root, "posts", a.id); P = json.load(open(os.path.join(D, "post.json"), encoding="utf-8")); N = P["count"]; CAP = P["caption"]
+D = os.path.join(a.root, "posts", a.id)
+if a.mode == "grab":      # --id new name, --only account/shortcode: copy one of OUR OWN Instagram carousels to the private repo
+    acct, code = a.only.split("/"); assert acct in ("jaffarym", "jaffarystudios") and re.fullmatch(r"[\w-]+", code)
+    tok, uid, _ = ig._cfg(acct); url = f"{ig.GRAPH}/{V}/{uid}/media"; par = {"fields": "permalink,caption,timestamp,like_count,children{media_url,media_type}", "limit": 50, "access_token": tok}; hit = None
+    for _ in range(6):
+        d = requests.get(url, params=par, timeout=60).json(); hit = next((m for m in d.get("data", []) if f"/{code}" in m["permalink"]), None)
+        if hit or not (d.get("paging") or {}).get("next"): break
+        url, par = d["paging"]["next"], {}
+    if not hit: print("post not found"); sys.exit(1)
+    G = os.path.join(a.root, "grab", a.id); os.makedirs(G, exist_ok=True); n = 0
+    for c in hit["children"]["data"]:
+        if c["media_type"] == "IMAGE": n += 1; open(os.path.join(G, f"{n}.jpg"), "wb").write(requests.get(c["media_url"], timeout=120).content)
+    json.dump({k: hit.get(k) for k in ("permalink", "caption", "timestamp", "like_count")}, open(os.path.join(G, "info.json"), "w"), ensure_ascii=False, indent=1)
+    g = lambda *c: subprocess.run(["git", "-C", a.root, *c], check=True, capture_output=True)
+    g("add", "-A"); g("commit", "-qm", "grab"); g("pull", "-q", "--rebase", "origin", "social"); g("push", "-q", "origin", "HEAD:social"); print("saved", n, "images"); sys.exit(0)
+P = json.load(open(os.path.join(D, "post.json"), encoding="utf-8")); N = P["count"]; CAP = P["caption"]
 LABEL = P.get("ai_label", False) is True      # per slideshow: true = the robot adds the AI label, false = it does not
 AI = "\n\nImages made with AI." if LABEL else ""      # for channels that have no AI label of their own
 SF = os.path.join(D, "status.json"); S = json.load(open(SF)) if os.path.exists(SF) else {}
