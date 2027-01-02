@@ -2,7 +2,7 @@ name: Social
 on:
   workflow_dispatch:
     inputs:
-      mode: { type: choice, options: [check, post, grab], default: check }
+      mode: { type: choice, options: [check, post, grab, voice], default: check }
       id: { required: true }
       only: { default: "" }
 permissions: { contents: read }
@@ -46,4 +46,5 @@ jobs:
           git config --global user.name "content-machine-bot"
           git config --global user.email "content-machine-bot@users.noreply.github.com"
           git clone -q --depth 1 -b social "https://x-access-token:${SRC_TOKEN}@github.com/${SRC_REPO}.git" q
+          if [ "$MODE" = voice ]; then python robot/voice.py q; exit 0; fi
           python robot/social.py "$MODE" --root q --id "$ID" --only "$ONLY"
