@@ -1,0 +1,46 @@
+name: Social
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { type: choice, options: [check, post], default: check }
+      id: { required: true }
+      only: { default: "" }
+permissions: { contents: read }
+concurrency: { group: social, cancel-in-progress: false }
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          META_PAGE_TOKEN_2: ${{ secrets.META_PAGE_TOKEN_2 }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_USER_ID_2: ${{ secrets.IG_USER_ID_2 }}
+          GRAPH_VERSION: v27.0
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          LINKEDIN_TOKEN: ${{ secrets.LINKEDIN_TOKEN }}
+          LINKEDIN_AUTHOR: ${{ secrets.LINKEDIN_AUTHOR }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ secrets.TELEGRAM_CHANNEL }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          SRC_TOKEN: ${{ secrets.PRIVATE_REPO_KEY }}
+          SRC_REPO: bachesia777-dotcom/content-machine
+          MODE: ${{ inputs.mode }}
+          ID: ${{ inputs.id }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          pip install -q requests requests_oauthlib
+          git config --global user.name "content-machine-bot"
+          git config --global user.email "content-machine-bot@users.noreply.github.com"
+          git clone -q --depth 1 -b social "https://x-access-token:${SRC_TOKEN}@github.com/${SRC_REPO}.git" q
+          python robot/social.py "$MODE" --root q --id "$ID" --only "$ONLY"
